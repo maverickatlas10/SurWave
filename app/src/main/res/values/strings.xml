@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">SurWave</string>
+    <string name="media_channel_name">SurWave Playback</string>
+    <string name="media_channel_description">Controls for currently playing music</string>
+    <string name="stop_action_label">Stop</string>
+    <string name="seek_back_10_label">Rewind 10 seconds</string>
+    <string name="seek_forward_10_label">Forward 10 seconds</string>
+    <string name="equalizer_action_label">Equalizer</string>
+    <string name="audio_output_action_label">Audio Output</string>
+    <string name="widget_label">SurWave Liquid Crystal</string>
+    <string name="widget_description">Frosted Liquid Crystal music controller with progress bar and quick audio controls</string>
+    <string name="widget_idle_subtitle">Tap to open SurWave</string>
+    <string name="widget_prev_desc">Previous track</string>
+    <string name="widget_play_pause_desc">Play or pause</string>
+    <string name="widget_next_desc">Next track</string>
+</resources>
