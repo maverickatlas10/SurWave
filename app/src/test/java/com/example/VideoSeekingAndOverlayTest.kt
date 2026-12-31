@@ -156,6 +156,30 @@ class VideoSeekingAndOverlayTest {
     }
 
     @Test
+    fun bufferingStateResolver_showsDuringBufferingAndClearsImmediatelyOnReadyOrPlaying() {
+        val resolver = com.example.playback.VideoBufferingStateResolver
+        assertEquals(androidx.media3.common.Player.STATE_IDLE, resolver.STATE_IDLE)
+        assertEquals(androidx.media3.common.Player.STATE_BUFFERING, resolver.STATE_BUFFERING)
+        assertEquals(androidx.media3.common.Player.STATE_READY, resolver.STATE_READY)
+        assertEquals(androidx.media3.common.Player.STATE_ENDED, resolver.STATE_ENDED)
+
+        // Buffering while not playing shows spinner immediately
+        assertTrue(resolver.resolveOnPlaybackState(resolver.STATE_BUFFERING, isPlaying = false))
+        assertTrue(resolver.reconcile(resolver.STATE_BUFFERING, isPlaying = false))
+
+        // Playing or ready or first frame rendered MUST hide immediately
+        assertFalse(resolver.resolveOnPlaybackState(resolver.STATE_READY, isPlaying = false))
+        assertFalse(resolver.resolveOnPlaybackState(resolver.STATE_READY, isPlaying = true))
+        assertFalse(resolver.resolveOnPlaybackState(resolver.STATE_BUFFERING, isPlaying = true))
+        assertFalse(resolver.resolveOnPlaybackState(resolver.STATE_ENDED, isPlaying = false))
+        assertFalse(resolver.resolveOnPlaybackState(resolver.STATE_IDLE, isPlaying = false))
+        assertFalse(resolver.resolveOnIsPlayingChanged(currentBuffering = true, isPlaying = true))
+        assertTrue(resolver.resolveOnIsPlayingChanged(currentBuffering = true, isPlaying = false))
+        assertFalse(resolver.resolveOnFirstFrameRendered())
+        assertFalse(resolver.reconcile(resolver.STATE_READY, isPlaying = true))
+    }
+
+    @Test
     fun videoPlayerFactory_configuresFastClosestSyncAndBalancedBackBuffer() {
         assertEquals(SeekParameters.CLOSEST_SYNC, SurWaveVideoPlayerFactory.resolveSeekParameters(VideoSeekPrecision.FAST))
         assertEquals(SeekParameters.PREVIOUS_SYNC, SurWaveVideoPlayerFactory.resolveSeekParameters(VideoSeekPrecision.BACKWARD_SYNC))

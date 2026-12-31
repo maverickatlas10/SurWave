@@ -331,3 +331,25 @@ object VideoHardwareKeyBridge {
     fun dispatchVolumeKey(direction: Int): Boolean =
         volumeStepHandler?.invoke(direction) ?: false
 }
+
+/**
+ * Pure Kotlin helper keeping the video buffering indicator strictly synchronized with
+ * real ExoPlayer state (never stuck true once a video is ready, playing, or rendering frames).
+ */
+object VideoBufferingStateResolver {
+    const val STATE_IDLE = 1
+    const val STATE_BUFFERING = 2
+    const val STATE_READY = 3
+    const val STATE_ENDED = 4
+
+    fun resolveOnPlaybackState(playbackState: Int, isPlaying: Boolean): Boolean =
+        playbackState == STATE_BUFFERING && !isPlaying
+
+    fun resolveOnIsPlayingChanged(currentBuffering: Boolean, isPlaying: Boolean): Boolean =
+        if (isPlaying) false else currentBuffering
+
+    fun resolveOnFirstFrameRendered(): Boolean = false
+
+    fun reconcile(playbackState: Int, isPlaying: Boolean): Boolean =
+        playbackState == STATE_BUFFERING && !isPlaying
+}

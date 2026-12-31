@@ -18,6 +18,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -235,18 +237,21 @@ fun VideoPlayerOverlay(
     }
     var abRepeat by remember(video.id) { mutableStateOf(initialAbRepeat) }
 
+    // Player-scoped state shared directly by the single ExoPlayer listener and LaunchedEffect switch block.
+    // Never key these on video.id while DisposableEffect(exoPlayer) stays attached, or listener callbacks
+    // mutate a discarded MutableState and leave isBuffering/metadata stuck after switching videos.
     var isPlaying by remember { mutableStateOf(true) }
-    var isBuffering by remember(video.id) { mutableStateOf(false) }
-    var positionMs by remember(video.id) { mutableLongStateOf(0L) }
-    var durationMs by remember(video.id) { mutableLongStateOf(video.durationMs) }
+    var isBuffering by remember { mutableStateOf(false) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(video.durationMs) }
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableLongStateOf(0L) }
 
     // Real video dimensions & metadata
-    var videoWidth by remember(video.id) { mutableIntStateOf(0) }
-    var videoHeight by remember(video.id) { mutableIntStateOf(0) }
-    var pixelWidthHeightRatio by remember(video.id) { mutableFloatStateOf(1f) }
-    var techMeta by remember(video.id) { mutableStateOf(VideoTechMeta(formatLabel = video.formatLabel)) }
+    var videoWidth by remember { mutableIntStateOf(0) }
+    var videoHeight by remember { mutableIntStateOf(0) }
+    var pixelWidthHeightRatio by remember { mutableFloatStateOf(1f) }
+    var techMeta by remember { mutableStateOf(VideoTechMeta(formatLabel = video.formatLabel)) }
 
     // Double-tap seek feedback (accumulated accurately via seekCoordinator)
     var doubleTapSide by remember(video.id) { mutableIntStateOf(0) }
@@ -497,6 +502,11 @@ fun VideoPlayerOverlay(
         seekCoordinator.recordSeekCommit(startMs.coerceAtLeast(0L), SystemClock.elapsedRealtime())
         positionMs = startMs.coerceAtLeast(0L)
         durationMs = video.durationMs
+        videoWidth = 0
+        videoHeight = 0
+        pixelWidthHeightRatio = 1f
+        techMeta = VideoTechMeta(formatLabel = video.formatLabel)
+        tracks = Tracks.EMPTY
         isPlaying = true
         exoPlayer.stop()
         exoPlayer.setSeekParameters(SurWaveVideoPlayerFactory.resolveSeekParameters(VideoSeekPrecision.FAST))
@@ -515,7 +525,15 @@ fun VideoPlayerOverlay(
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
                 isPlaying = playing
+                isBuffering = com.example.playback.VideoBufferingStateResolver.resolveOnIsPlayingChanged(
+                    currentBuffering = isBuffering,
+                    isPlaying = playing
+                )
                 if (!playing) persistNow()
+            }
+
+            override fun onRenderedFirstFrame() {
+                isBuffering = com.example.playback.VideoBufferingStateResolver.resolveOnFirstFrameRendered()
             }
 
             override fun onTracksChanged(t: Tracks) {
@@ -543,7 +561,10 @@ fun VideoPlayerOverlay(
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                isBuffering = (state == Player.STATE_BUFFERING)
+                isBuffering = com.example.playback.VideoBufferingStateResolver.resolveOnPlaybackState(
+                    playbackState = state,
+                    isPlaying = exoPlayer.isPlaying
+                )
                 if (exoPlayer.duration > 0L) durationMs = exoPlayer.duration
                 if (state == Player.STATE_ENDED && !latestLoop) {
                     VideoResumeStore.clearPosition(context, latestVideoId)
@@ -587,6 +608,10 @@ fun VideoPlayerOverlay(
         var tickCount = 0
         while (true) {
             val cur = exoPlayer.currentPosition.coerceAtLeast(0L)
+            isBuffering = com.example.playback.VideoBufferingStateResolver.reconcile(
+                playbackState = exoPlayer.playbackState,
+                isPlaying = exoPlayer.isPlaying
+            )
             abRepeat.shouldLoopBack(cur)?.let { loopStart ->
                 performSeek(loopStart, VideoSeekPrecision.EXACT)
             } ?: run {
@@ -962,11 +987,11 @@ fun VideoPlayerOverlay(
                 }
         )
 
-        // Minimal buffering indicator visible strictly during actual ExoPlayer STATE_BUFFERING
+        // Buffering indicator shows immediately on switch/buffering and disappears instantaneously once ready/playing
         AnimatedVisibility(
             visible = isBuffering && !inPipMode && !showHorizPreview,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = EnterTransition.None,
+            exit = ExitTransition.None,
             modifier = Modifier.align(Alignment.Center)
         ) {
             Surface(
